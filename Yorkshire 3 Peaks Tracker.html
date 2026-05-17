@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Yorkshire 3 Peaks — Race Planner</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0f0c;--panel:#111a13;--border:#1e3022;--green:#7dde6a;--green2:#3a7a42;--amber:#f0c040;--red:#ff5f5f;--blue:#5ab4d6;--purple:#b87dde;--muted:#3a5a3e;--text:#d8eed8;--sub:#5a7a5e;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
+
+header{display:flex;align-items:center;gap:12px;padding:0 14px;height:50px;background:var(--panel);border-bottom:1px solid var(--border);flex-shrink:0;z-index:1000;}
+header h1{font-family:'Bebas Neue',sans-serif;font-size:1.35rem;letter-spacing:.1em;color:var(--green);white-space:nowrap;}
+.mode-hint{font-size:.66rem;color:var(--sub);background:var(--bg);border:1px solid var(--border);padding:3px 9px;border-radius:20px;white-space:nowrap;}
+.mode-hint b{color:var(--amber);}
+.hstats{display:flex;gap:14px;margin-left:auto;}
+.hstat{text-align:right;}
+.hstat-val{font-family:'DM Mono',monospace;font-size:.85rem;color:var(--green);}
+.hstat-lbl{font-size:.55rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);}
+
+.body{display:flex;flex:1;overflow:hidden;}
+#map{flex:1;z-index:1;}
+.panel{width:340px;flex-shrink:0;display:flex;flex-direction:column;background:var(--panel);border-left:1px solid var(--border);overflow:hidden;}
+
+/* Controls */
+.controls{padding:11px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.ctrl-row{display:flex;gap:8px;margin-bottom:7px;}
+.ctrl-group{flex:1;display:flex;flex-direction:column;gap:3px;}
+.ctrl-group label{font-size:.56rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);}
+.ctrl-group input{background:var(--bg);border:1px solid var(--border);border-radius:5px;color:var(--text);padding:5px 8px;font-family:'DM Mono',monospace;font-size:.85rem;width:100%;}
+.ctrl-group input:focus{outline:none;border-color:var(--green2);}
+.quick-btns{display:flex;gap:5px;margin-bottom:7px;}
+.qbtn{flex:1;background:var(--bg);border:1px solid var(--border);color:var(--sub);border-radius:5px;padding:4px 2px;font-size:.62rem;font-family:'DM Mono',monospace;cursor:pointer;text-align:center;transition:all .1s;}
+.qbtn:hover{border-color:var(--green2);color:var(--green);}
+.qbtn.active{background:#1a3a1e;border-color:var(--green);color:var(--green);}
+.pace-band{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:7px 10px;display:flex;gap:6px;}
+.pb-stat{flex:1;text-align:center;}
+.pb-val{font-family:'Bebas Neue',sans-serif;font-size:1.1rem;letter-spacing:.05em;line-height:1;}
+.pb-lbl{font-size:.5rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);}
+
+/* Splits header */
+.splits-header{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.splits-header span{font-size:.57rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);}
+.add-btn{background:#1a3a1e;border:1px solid var(--green2);color:var(--green);border-radius:4px;padding:3px 8px;font-size:.62rem;cursor:pointer;transition:all .1s;}
+.add-btn:hover{background:#2a4a2e;}
+.add-btn.adding{background:var(--amber);border-color:var(--amber);color:#000;}
+
+/* Column header */
+.col-header{display:flex;padding:4px 10px 4px 10px;border-bottom:1px solid var(--border);background:#0d160e;flex-shrink:0;}
+.col-header-num{width:18px;flex-shrink:0;}
+.col-header-name{flex:1;min-width:0;}
+.col-h{font-size:.5rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);}
+.col-times{display:flex;gap:4px;margin-left:0;}
+.col-t{flex:0 0 46px;text-align:center;}
+
+/* Splits list */
+.splits-scroll{flex:1;overflow-y:auto;}
+.splits-scroll::-webkit-scrollbar{width:3px;}
+.splits-scroll::-webkit-scrollbar-thumb{background:var(--border);}
+
+.split-item{padding:7px 10px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .1s;position:relative;}
+.split-item:hover{background:#151e16;}
+.split-item.active{background:#1a2e1c;}
+.split-item.active::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--green);border-radius:0 2px 2px 0;}
+
+.si-top{display:flex;align-items:center;gap:5px;margin-bottom:4px;}
+.si-num{font-family:'DM Mono',monospace;font-size:.62rem;color:var(--muted);min-width:18px;flex-shrink:0;}
+.si-name-wrap{flex:1;min-width:0;}
+.si-name-display{font-size:.78rem;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.si-name-input{width:100%;background:var(--bg);border:1px solid var(--green2);color:var(--text);border-radius:4px;padding:1px 5px;font-family:'DM Sans',sans-serif;font-size:.76rem;display:none;}
+.si-actions{display:flex;gap:3px;flex-shrink:0;}
+.si-btn{width:18px;height:18px;display:flex;align-items:center;justify-content:center;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--sub);font-size:.62rem;cursor:pointer;transition:all .1s;}
+.si-btn:hover{border-color:var(--green2);color:var(--green);}
+.si-btn.del:hover{border-color:var(--red);color:var(--red);}
+.type-select{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:3px;font-size:.62rem;padding:1px 2px;cursor:pointer;}
+
+/* Data rows */
+.si-row1{display:flex;gap:4px;margin-left:23px;margin-bottom:3px;}
+.si-row2{display:flex;gap:4px;margin-left:23px;}
+.si-cell{flex:0 0 46px;text-align:center;}
+.si-cell-wide{flex:1;text-align:left;}
+.si-val{font-family:'DM Mono',monospace;font-size:.7rem;font-weight:500;line-height:1.2;}
+.si-lbl{font-size:.48rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);}
+
+/* Elevation bar */
+.elev-bar{height:3px;background:var(--border);border-radius:1px;margin:5px 0 0 23px;}
+.elev-fill{height:100%;border-radius:1px;transition:width .2s;}
+
+/* Delta badge */
+.delta{font-family:'DM Mono',monospace;font-size:.65rem;font-weight:700;padding:1px 4px;border-radius:3px;}
+.delta-fast{background:#1a3a1a;color:var(--green);}
+.delta-slow{background:#3a1a1a;color:var(--red);}
+.delta-eq  {background:#2a2a1a;color:var(--amber);}
+
+/* Elev badge */
+.elev-badge{font-size:.62rem;font-family:'DM Mono',monospace;color:var(--sub);}
+.elev-up{color:#ff9944;}
+.elev-down{color:var(--blue);}
+
+/* Compare */
+.compare-footer{border-top:1px solid var(--border);padding:9px 11px;flex-shrink:0;}
+.cf-title{font-size:.55rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:5px;}
+.cf-row{display:flex;align-items:center;gap:6px;margin-bottom:3px;}
+.cf-label{font-size:.62rem;color:var(--sub);width:62px;text-align:right;}
+.cf-track{flex:1;height:7px;background:var(--bg);border-radius:4px;overflow:hidden;}
+.cf-fill{height:100%;border-radius:4px;transition:width .3s;}
+.cf-val{font-family:'DM Mono',monospace;font-size:.62rem;width:32px;}
+
+.leaflet-popup-content{margin:10px 12px;min-width:160px;}
+.mp-title{font-family:'Bebas Neue',sans-serif;font-size:1rem;letter-spacing:.06em;color:#1a3a1a;}
+.mp-sub{font-size:.68rem;color:#777;margin-bottom:4px;}
+.mp-row{display:flex;justify-content:space-between;font-size:.72rem;padding:1px 0;border-top:1px solid #eee;}
+.mp-key{color:#888;}
+.mp-val{font-family:'DM Mono',monospace;font-weight:500;color:#111;}
+</style>
+</head>
+<body>
+<header>
+  <h1>⛰ Y3P Race Planner</h1>
+  <div class="mode-hint">Drag markers to <b>snap along path</b> · Click map to <b>add</b> · ✏ to <b>rename</b></div>
+  <div class="hstats">
+    <div class="hstat"><div class="hstat-val" id="hFinish">—</div><div class="hstat-lbl">Finish</div></div>
+    <div class="hstat"><div class="hstat-val" id="hDist">—</div><div class="hstat-lbl">Miles</div></div>
+    <div class="hstat"><div class="hstat-val" id="hAscent">—</div><div class="hstat-lbl">Ascent</div></div>
+  </div>
+</header>
+
+<div class="body">
+  <div id="map"></div>
+
+  <div class="panel">
+    <div class="controls">
+      <div class="ctrl-row">
+        <div class="ctrl-group"><label>Start time</label><input type="time" id="startTime" value="07:00"></div>
+        <div class="ctrl-group"><label>Target (h:mm)</label><input type="text" id="targetH" value="6:00" placeholder="6:45" maxlength="5" style="letter-spacing:.05em"></div>
+      </div>
+      <div class="quick-btns">
+        <button class="qbtn active" onclick="setTarget('6:00',this)">6:00 🎯</button>
+        <button class="qbtn" onclick="setTarget('6:45',this)">6:45</button>
+        <button class="qbtn" onclick="setTarget('8:00',this)">8:00 FiL</button>
+        <button class="qbtn" onclick="setTarget('9:00',this)">9:00</button>
+        <button class="qbtn" onclick="setTarget('10:00',this)">10:00 PB</button>
+      </div>
+      <div class="pace-band" id="paceBand"></div>
+    </div>
+
+    <div class="splits-header">
+      <span id="wpCount">— waypoints</span>
+      <button class="add-btn" id="addBtn" onclick="toggleAdd()">+ Add waypoint</button>
+    </div>
+
+    <!-- Column headers -->
+    <div class="col-header" style="gap:4px;">
+      <div style="width:23px;flex-shrink:0;"></div>
+      <div style="flex:1;min-width:0;"><span class="col-h">Waypoint</span></div>
+      <div style="display:flex;gap:4px;">
+        <div class="col-t"><span class="col-h">Clock</span></div>
+        <div class="col-t"><span class="col-h">Elapsed</span></div>
+        <div class="col-t"><span class="col-h">Leg</span></div>
+        <div class="col-t"><span class="col-h">Dist</span></div>
+      </div>
+    </div>
+
+    <div class="splits-scroll" id="splitsList"></div>
+
+    <div class="compare-footer">
+      <div class="cf-title">Head-to-head</div>
+      <div id="compareRows"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── CLOCKWISE GPX TRACK ────────────────────────────────────────────────────
+const TRACK=[[54.1482323,-2.2951874],[54.1476679,-2.2944486],[54.1473452,-2.2940788],[54.1469279,-2.2938462],[54.1452853,-2.2929620],[54.1445309,-2.2927270],[54.1442346,-2.2925872],[54.1440224,-2.2911620],[54.1442114,-2.2910715],[54.1448048,-2.2909838],[54.1449944,-2.2906177],[54.1462923,-2.2890652],[54.1463216,-2.2881009],[54.1463770,-2.2875043],[54.1467040,-2.2860368],[54.1468166,-2.2840168],[54.1465751,-2.2835558],[54.1464422,-2.2827282],[54.1459321,-2.2818062],[54.1458513,-2.2817597],[54.1457990,-2.2810704],[54.1465558,-2.2802489],[54.1482913,-2.2759891],[54.1497469,-2.2641484],[54.1495869,-2.2633206],[54.1496428,-2.2624483],[54.1499941,-2.2620830],[54.1500763,-2.2614864],[54.1503750,-2.2604778],[54.1507262,-2.2602044],[54.1507278,-2.2594236],[54.1507871,-2.2569436],[54.1503575,-2.2560682],[54.1507633,-2.2554276],[54.1507654,-2.2544631],[54.1505277,-2.2520731],[54.1509055,-2.2519376],[54.1515807,-2.2513905],[54.1522563,-2.2506596],[54.1528216,-2.2511224],[54.1541167,-2.2506709],[54.1549805,-2.2502167],[54.1559948,-2.2486609],[54.1566685,-2.2488487],[54.1573140,-2.2496336],[54.1583359,-2.2509261],[54.1604143,-2.2498360],[54.1618166,-2.2497526],[54.1627595,-2.2501258],[54.1634329,-2.2504515],[54.1630394,-2.2513337],[54.1626765,-2.2529779],[54.1625397,-2.2538959],[54.1625819,-2.2551980],[54.1622183,-2.2571484],[54.1617649,-2.2589834],[54.1621876,-2.2609770],[54.1621576,-2.2644228],[54.1623317,-2.2669509],[54.1625951,-2.2697859],[54.1630202,-2.2705927],[54.1636922,-2.2715160],[54.1640491,-2.2726288],[54.1641585,-2.2739313],[54.1648906,-2.2780333],[54.1659671,-2.2789212],[54.1659404,-2.2807207],[54.1664987,-2.2821796],[54.1671258,-2.2830646],[54.1675048,-2.2843308],[54.1696755,-2.2880220],[54.1696032,-2.2900511],[54.1700018,-2.2924665],[54.1710572,-2.2927420],[54.1724286,-2.2924070],[54.1733721,-2.2924903],[54.1776403,-2.2929034],[54.1807877,-2.2921595],[54.1838087,-2.2956246],[54.1856338,-2.2990396],[54.1864662,-2.3004247],[54.1870847,-2.3010728],[54.1873813,-2.3010750],[54.1877989,-2.3012159],[54.1882553,-2.3020008],[54.1885782,-2.3022331],[54.1887660,-2.3026022],[54.1898705,-2.3030241],[54.1905615,-2.3069831],[54.1908278,-2.3082725],[54.1920384,-2.3093390],[54.1925765,-2.3098028],[54.1934100,-2.3106827],[54.1936781,-2.3112824],[54.1935679,-2.3122012],[54.1939163,-2.3130315],[54.1946699,-2.3135430],[54.1953406,-2.3148355],[54.1951224,-2.3157995],[54.1951743,-2.3165356],[54.1954958,-2.3173198],[54.1952470,-2.3179616],[54.1953894,-2.3184838],[54.1960180,-2.3187033],[54.1962829,-2.3204527],[54.1972456,-2.3234338],[54.1969122,-2.3270792],[54.1969814,-2.3280914],[54.1966703,-2.3301123],[54.1972785,-2.3311901],[54.1971508,-2.3318635],[54.1974727,-2.3324792],[54.1975432,-2.3329703],[54.1973266,-2.3333057],[54.1974134,-2.3344101],[54.1967799,-2.3359991],[54.1965446,-2.3365796],[54.1962569,-2.3366079],[54.1953414,-2.3361713],[54.1949631,-2.3364442],[54.1955174,-2.3374909],[54.1958406,-2.3376162],[54.1960559,-2.3377712],[54.1967910,-2.3384210],[54.1979204,-2.3395338],[54.1979369,-2.3400552],[54.1982033,-2.3411916],[54.1981114,-2.3418960],[54.1981445,-2.3429080],[54.1998053,-2.3435655],[54.2020612,-2.3467115],[54.2027740,-2.3488331],[54.2036318,-2.3505880],[54.2040620,-2.3509902],[54.2044749,-2.3511777],[54.2049295,-2.3524693],[54.2067941,-2.3541104],[54.2069725,-2.3545719],[54.2070949,-2.3557381],[54.2079697,-2.3577388],[54.2081788,-2.3599791],[54.2086952,-2.3616088],[54.2090443,-2.3650464],[54.2093663,-2.3655705],[54.2097037,-2.3669228],[54.2104107,-2.3679104],[54.2105528,-2.3684636],[54.2113584,-2.3695441],[54.2115891,-2.3704969],[54.2137038,-2.3725706],[54.2144211,-2.3731291],[54.2152836,-2.3732288],[54.2159205,-2.3736026],[54.2165319,-2.3735161],[54.2171964,-2.3737062],[54.2180956,-2.3735916],[54.2204164,-2.3729377],[54.2205971,-2.3726326],[54.2209932,-2.3724215],[54.2216701,-2.3715073],[54.2223008,-2.3709915],[54.2231822,-2.3707847],[54.2241187,-2.3702102],[54.2250383,-2.3692675],[54.2259218,-2.3683857],[54.2273687,-2.3683986],[54.2276389,-2.3682169],[54.2283054,-2.3677627],[54.2290426,-2.3676772],[54.2297611,-2.3678370],[54.2300641,-2.3686987],[54.2309089,-2.3687063],[54.2316453,-2.3688969],[54.2322738,-2.3690866],[54.2325699,-2.3692427],[54.2331051,-2.3705668],[54.2334991,-2.3710613],[54.2368515,-2.3739451],[54.2377260,-2.3759476],[54.2383624,-2.3765058],[54.2387693,-2.3785962],[54.2394093,-2.3808422],[54.2391090,-2.3848595],[54.2392050,-2.3885429],[54.2376143,-2.3967826],[54.2372347,-2.3974233],[54.2369967,-2.3987405],[54.2358438,-2.3994965],[54.2345831,-2.4002208],[54.2343116,-2.4008011],[54.2338075,-2.4010417],[54.2329709,-2.4012484],[54.2323233,-2.4013955],[54.2303642,-2.4013458],[54.2278616,-2.4025794],[54.2277529,-2.4028238],[54.2276096,-2.4026690],[54.2255122,-2.4036609],[54.2248826,-2.4038082],[54.2245042,-2.4040806],[54.2238025,-2.4042884],[54.2196151,-2.4067014],[54.2181560,-2.4076379],[54.2176342,-2.4077861],[54.2174883,-2.4083981],[54.2171637,-2.4087016],[54.2164635,-2.4084493],[54.2159893,-2.4078312],[54.2157743,-2.4076144],[54.2150205,-2.4072696],[54.2127986,-2.4051930],[54.2120094,-2.4046946],[54.2112379,-2.4042577],[54.2097027,-2.4037521],[54.2088057,-2.4032527],[54.2073887,-2.4023190],[54.2069772,-2.4017630],[54.2065289,-2.4014214],[54.2063297,-2.4018794],[54.2053329,-2.3989262],[54.2042828,-2.3984868],[54.2038153,-2.3985129],[54.2027198,-2.3982265],[54.2021814,-2.3979760],[54.2017871,-2.3976043],[54.2014821,-2.3974481],[54.2006942,-2.3965207],[54.2001374,-2.3963928],[54.1993569,-2.3959561],[54.1990345,-2.3956158],[54.1986220,-2.3953359],[54.1984081,-2.3947821],[54.1981931,-2.3945654],[54.1974002,-2.3951710],[54.1966973,-2.3957467],[54.1956170,-2.3962882],[54.1949334,-2.3964349],[54.1948790,-2.3965877],[54.1946291,-2.3933053],[54.1944502,-2.3930584],[54.1943984,-2.3924141],[54.1942548,-2.3923515],[54.1927064,-2.3931031],[54.1914309,-2.3928764],[54.1904428,-2.3927138],[54.1898854,-2.3927698],[54.1890123,-2.3931600],[54.1888870,-2.3930056],[54.1881458,-2.3943165],[54.1878377,-2.3950798],[54.1870295,-2.3948575],[54.1861643,-2.3955848],[54.1838935,-2.3974020],[54.1836807,-2.3965112],[54.1833951,-2.3958955],[54.1825247,-2.3954582],[54.1820213,-2.3955147],[54.1812666,-2.3954155],[54.1803875,-2.3949168],[54.1798823,-2.3954942],[54.1794512,-2.3953982],[54.1777572,-2.3939725],[54.1768591,-2.3937495],[54.1758736,-2.3927903],[54.1732154,-2.3921523],[54.1722392,-2.3910708],[54.1700703,-2.3891815],[54.1697827,-2.3892094],[54.1696583,-2.3887487],[54.1693349,-2.3887151],[54.1691544,-2.3889278],[54.1689027,-2.3889561],[54.1688134,-2.3887714],[54.1685612,-2.3889529],[54.1678725,-2.3906926],[54.1677082,-2.3914569],[54.1660963,-2.3979053],[54.1669691,-2.3948503],[54.1669356,-2.3941148],[54.1673708,-2.3929548],[54.1672399,-2.3889711],[54.1670628,-2.3881423],[54.1670317,-2.3866410],[54.1668561,-2.3853527],[54.1667576,-2.3824110],[54.1662944,-2.3811201],[54.1659755,-2.3796161],[54.1650321,-2.3766668],[54.1643367,-2.3748532],[54.1637465,-2.3738983],[54.1635326,-2.3733143],[54.1631211,-2.3726980],[54.1630333,-2.3720233],[54.1621082,-2.3688908],[54.1617699,-2.3678463],[54.1609315,-2.3657255],[54.1607722,-2.3649277],[54.1607582,-2.3636105],[54.1606725,-2.3622314],[54.1607301,-2.3610068],[54.1607860,-2.3603334],[54.1606844,-2.3582497],[54.1606228,-2.3577898],[54.1602473,-2.3571433],[54.1598349,-2.3567722],[54.1593497,-2.3567374],[54.1589011,-2.3564579],[54.1586687,-2.3560271],[54.1584557,-2.3551065],[54.1584611,-2.3532689],[54.1585397,-2.3510031],[54.1581133,-2.3492843],[54.1578102,-2.3484242],[54.1576340,-2.3471977],[54.1573672,-2.3462154],[54.1573331,-2.3455719],[54.1569239,-2.3440985],[54.1568554,-2.3428728],[54.1566787,-2.3418301],[54.1565044,-2.3398992],[54.1560958,-2.3381808],[54.1560265,-2.3372615],[54.1556007,-2.3352367],[54.1553709,-2.3338261],[54.1552214,-2.3326611],[54.1549022,-2.3310661],[54.1546011,-2.3294406],[54.1543910,-2.3273870],[54.1540727,-2.3254552],[54.1535572,-2.3233075],[54.1535062,-2.3222046],[54.1538486,-2.3218704],[54.1542659,-2.3204343],[54.1543580,-2.3195775],[54.1541442,-2.3188715],[54.1523383,-2.3152135],[54.1523785,-2.3135908],[54.1520598,-2.3117204],[54.1516302,-2.3110434],[54.1512573,-2.3092646],[54.1503463,-2.3070224],[54.1490167,-2.3032156],[54.1487115,-2.3030909],[54.1488038,-2.3021117],[54.1487691,-2.3016215],[54.1490413,-2.3005824],[54.1482509,-2.3003930],[54.1482714,-2.2993826],[54.1486875,-2.2982833],[54.1494463,-2.2967271],[54.1495367,-2.2965134],[54.1493759,-2.2961142],[54.1485686,-2.2954960],[54.1482996,-2.2952491],[54.1482458,-2.2951875]];
+
+// ── ELEVATION PROFILE (interpolated from known survey data) ────────────────
+const ELEV=[270,269,268,267,266,265,264,263,262,261,260,261,262,264,265,266,268,269,270,271,272,274,275,284,293,302,310,319,328,337,346,355,363,372,381,390,433,477,520,564,607,651,694,680,666,652,637,623,609,595,581,567,552,538,524,510,500,490,480,470,460,450,440,430,420,410,400,390,380,370,360,358,355,352,350,348,345,342,340,338,335,332,330,328,325,322,320,318,315,312,310,309,307,306,305,303,302,301,299,298,297,295,294,293,291,290,290,291,292,292,292,293,294,294,294,295,295,295,295,295,295,295,295,295,296,298,299,300,301,302,304,305,306,308,309,310,312,313,315,316,318,319,321,322,324,325,327,328,330,332,335,338,340,342,345,348,350,352,355,358,360,370,379,388,398,408,417,426,436,446,455,464,474,484,493,502,512,522,531,540,550,564,579,593,607,622,636,650,664,679,693,707,722,736,726,717,707,697,688,678,668,659,649,639,630,620,602,584,567,549,531,513,495,478,460,442,424,406,388,371,353,335,331,326,322,317,313,308,304,299,295,290,286,281,277,272,268,263,259,254,250,247,244,240,237,234,231,228,225,221,218,215,218,221,223,226,229,232,234,237,240,248,257,265,273,282,290,311,332,353,374,396,417,438,459,480,500,520,541,561,581,602,622,642,662,682,703,723,705,687,669,652,634,616,598,580,567,555,542,529,517,504,491,478,466,453,440,428,415,410,404,399,393,388,382,377,372,366,361,355,350,346,342,338,334,330,326,322,318,314,310,306,302,298,294,290,289,288,287,286,285,284,283,282,281,279,278,277,276,275,274,273,272,271,270];
+
+// ── SNAP TO PATH ───────────────────────────────────────────────────────────
+function snapToPath(latlng, minIdx, maxIdx) {
+  const lo=minIdx??0, hi=maxIdx??TRACK.length-1;
+  let bestD=Infinity, bestLat=latlng.lat, bestLng=latlng.lng, bestIdx=lo;
+  const px=latlng.lng, py=latlng.lat;
+  for(let i=lo;i<Math.min(hi,TRACK.length-1);i++){
+    const ax=TRACK[i][1],ay=TRACK[i][0],bx=TRACK[i+1][1],by=TRACK[i+1][0];
+    const dx=bx-ax,dy=by-ay,lenSq=dx*dx+dy*dy;
+    if(lenSq===0)continue;
+    let t=((px-ax)*dx+(py-ay)*dy)/lenSq;
+    t=Math.max(0,Math.min(1,t));
+    const cx=ax+t*dx,cy=ay+t*dy;
+    const d=(px-cx)*(px-cx)+(py-cy)*(py-cy);
+    if(d<bestD){bestD=d;bestLat=cy;bestLng=cx;bestIdx=t<0.5?i:i+1;}
+  }
+  return{lat:bestLat,lng:bestLng,trackIdx:bestIdx};
+}
+
+// ── WAYPOINTS ──────────────────────────────────────────────────────────────
+let WP=[
+  {name:"Horton-in-Ribblesdale", sub:"Start / Finish",                  type:"start",  lat:54.1482323,lon:-2.2951874,trackIdx:0,  diff:1.0 },
+  {name:"Pen-y-ghent foot",      sub:"Base of the climb",               type:"way",    lat:54.1505277,lon:-2.2520731,trackIdx:35, diff:1.1 },
+  {name:"Pen-y-ghent Summit",    sub:"694m · Peak 1 of 3",              type:"summit", lat:54.1559948,lon:-2.2486609,trackIdx:42, diff:1.6 },
+  {name:"Sell Gill Holes",       sub:"Limestone pavement & bog",        type:"way",    lat:54.1967910,lon:-2.3384210,trackIdx:123,diff:1.05},
+  {name:"Ribblehead Viaduct",    sub:"Halfway · iconic viewpoint",      type:"way",    lat:54.2115891,lon:-2.3704969,trackIdx:148,diff:1.0 },
+  {name:"Whernside Summit",      sub:"736m · Peak 2 of 3 · highest",   type:"summit", lat:54.2303642,lon:-2.4013458,trackIdx:193,diff:1.5 },
+  {name:"Bruntscar",             sub:"Farm track · descent from ridge", type:"way",    lat:54.2038153,lon:-2.3985129,trackIdx:221,diff:1.0 },
+  {name:"Chapel-le-Dale",        sub:"B6255 crossing",                  type:"way",    lat:54.1861643,lon:-2.3955848,trackIdx:251,diff:1.0 },
+  {name:"Horton Scar Lane",      sub:"Descent track to valley",         type:"way",    lat:54.1700703,lon:-2.3891815,trackIdx:266,diff:1.0 },
+  {name:"Ingleborough Summit",   sub:"723m · Peak 3 of 3",             type:"summit", lat:54.1650321,lon:-2.3766668,trackIdx:287,diff:1.5 },
+  {name:"Sulber Nick",           sub:"Gate & path junction",            type:"way",    lat:54.1584557,lon:-2.3551065,trackIdx:308,diff:1.05},
+  {name:"Finish — Horton",       sub:"Pen-y-ghent Café · stamp card",   type:"start",  lat:54.1482458,lon:-2.2951875,trackIdx:354,diff:1.0 },
+];
+
+// ── MAP ────────────────────────────────────────────────────────────────────
+const map=L.map('map').setView([54.19,-2.35],12);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap',maxZoom:18}).addTo(map);
+L.polyline(TRACK,{color:'#7dde6a',weight:3,opacity:.82,lineJoin:'round'}).addTo(map);
+for(let i=10;i<TRACK.length-1;i+=28){
+  const a=TRACK[i],b=TRACK[i+1],ang=Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI;
+  L.marker([(a[0]+b[0])/2,(a[1]+b[1])/2],{icon:L.divIcon({className:'',html:`<div style="transform:rotate(${-ang+90}deg);color:#7dde6a;font-size:9px;opacity:.5">▲</div>`,iconSize:[10,10],iconAnchor:[5,5]}),interactive:false}).addTo(map);
+}
+
+// ── STATE ──────────────────────────────────────────────────────────────────
+let leafletMarkers=[], activeIdx=-1, addingMode=false;
+
+function colour(t){return t==='summit'?'#7dde6a':t==='start'?'#f0c040':'#5ab4d6';}
+function sz(t){return t==='summit'?18:t==='start'?15:11;}
+function makeIcon(t,active){
+  const c=colour(t),s=sz(t),r=t==='start'?'3px':'50%';
+  return L.divIcon({className:'',html:`<div style="width:${s}px;height:${s}px;background:${c};border:${active?'3px solid #fff':'2px solid rgba(255,255,255,.7)'};border-radius:${r};box-shadow:0 2px 8px rgba(0,0,0,.6)"></div>`,iconSize:[s,s],iconAnchor:[s/2,s/2]});
+}
+
+// ── MATHS ──────────────────────────────────────────────────────────────────
+function haversine(a,b){
+  const R=3958.8,toR=Math.PI/180;
+  const dLat=(b.lat-a.lat)*toR,dLon=(b.lon-a.lon)*toR;
+  const x=Math.sin(dLat/2)**2+Math.cos(a.lat*toR)*Math.cos(b.lat*toR)*Math.sin(dLon/2)**2;
+  return R*2*Math.asin(Math.sqrt(x));
+}
+function cumMiles(){
+  const r=[0];for(let i=1;i<WP.length;i++)r.push(r[i-1]+haversine(WP[i-1],WP[i]));return r;
+}
+function calcSplits(tMins,cm){
+  let tw=0;const w=[];
+  for(let i=1;i<WP.length;i++){w.push((cm[i]-cm[i-1])*(WP[i].diff||1));tw+=w[w.length-1];}
+  const e=[0];for(let i=0;i<w.length;i++)e.push(e[i]+(w[i]/tw)*tMins);return e;
+}
+function elevAt(idx){return ELEV[Math.max(0,Math.min(ELEV.length-1,Math.round(idx)))];}
+function totalAscent(){
+  let a=0;
+  for(let i=1;i<WP.length;i++){
+    const d=elevAt(WP[i].trackIdx)-elevAt(WP[i-1].trackIdx);
+    if(d>0)a+=d;
+  }
+  return Math.round(a);
+}
+function parseMins(v){const[h,m]=v.split(':').map(Number);return h*60+m;}
+function parseTarget(){
+  const v=document.getElementById('targetH').value.trim();
+  if(v.includes(':')){const[h,m]=v.split(':').map(s=>parseInt(s)||0);return h*60+m;}
+  return (parseFloat(v)||6)*60;
+}
+function clockStr(m){const h=Math.floor(m/60)%24,mn=Math.round(m%60);return`${String(h).padStart(2,'0')}:${String(mn).padStart(2,'0')}`;}
+function durStr(m){const h=Math.floor(m/60),mn=Math.round(m%60);return h?`${h}h${mn?' '+mn+'m':''}`:`${mn}m`;}
+function paceStr(mpm){const min=Math.floor(mpm),s=Math.round((mpm-min)*60);return`${min}:${String(s).padStart(2,'0')}`;}
+function signStr(n){return(n>=0?'+':'')+Math.round(n);}
+
+// ── ADD / EDIT / DELETE ────────────────────────────────────────────────────
+function toggleAdd(){
+  addingMode=!addingMode;
+  const btn=document.getElementById('addBtn');
+  btn.textContent=addingMode?'✕ Cancel':'+ Add waypoint';
+  btn.classList.toggle('adding',addingMode);
+}
+map.on('click',e=>{
+  if(!addingMode)return;
+  const s=snapToPath(e.latlng,0,TRACK.length-1);
+  const at=WP.length-1;
+  WP.splice(at,0,{name:'New waypoint',sub:'Rename with ✏',type:'way',lat:s.lat,lon:s.lng,trackIdx:s.trackIdx,diff:1.0});
+  addingMode=false;
+  document.getElementById('addBtn').textContent='+ Add waypoint';
+  document.getElementById('addBtn').classList.remove('adding');
+  activeIdx=at;render();
+  setTimeout(()=>startEditing(at),60);
+});
+function startEditing(idx){
+  const item=document.querySelector(`.split-item[data-idx="${idx}"]`);if(!item)return;
+  const d=item.querySelector('.si-name-display'),inp=item.querySelector('.si-name-input');
+  d.style.display='none';inp.style.display='block';inp.value=WP[idx].name;inp.focus();inp.select();
+}
+function commitEdit(idx){
+  const item=document.querySelector(`.split-item[data-idx="${idx}"]`);if(!item)return;
+  const v=item.querySelector('.si-name-input').value.trim();
+  if(v)WP[idx].name=v;render();
+}
+function deleteWP(idx){if(WP.length<=2)return;WP.splice(idx,1);if(activeIdx>=WP.length)activeIdx=WP.length-1;render();}
+function changeType(idx,val){WP[idx].type=val;render();}
+
+// ── LIVE SIDEBAR UPDATE (called every drag frame) ──────────────────────────
+function updateSidebar(){
+  const startMins=parseMins(document.getElementById('startTime').value);
+  const tMins=parseTarget();const tH=tMins/60;
+  const cm=cumMiles(), total=cm[cm.length-1], splits=calcSplits(tMins,cm);
+  const avgMpm=tMins/total;
+
+  document.getElementById('hDist').textContent=total.toFixed(2)+' mi';
+  document.getElementById('hAscent').textContent=totalAscent()+'m';
+
+  WP.forEach((wp,i)=>{
+    const row=document.querySelector(`.split-item[data-idx="${i}"]`);if(!row)return;
+    const elapsed=splits[i], legMins=i===0?0:splits[i]-splits[i-1];
+    const legMi=i===0?0:cm[i]-cm[i-1];
+    const elev=elevAt(wp.trackIdx);
+    const prevElev=i===0?elev:elevAt(WP[i-1].trackIdx);
+    const elevDelta=elev-prevElev;
+    const pct=(cm[i]/total*100).toFixed(1);
+
+    // Pace delta: how far ahead/behind target pace at this point
+    // Expected time = cm[i] * avgMpm; actual = elapsed
+    const expectedMins = cm[i] * avgMpm;
+    const deltaMins = i===0 ? 0 : expectedMins - elapsed; // +ve = ahead of target pace
+    const deltaClass = i===0?'delta-eq':deltaMins>0.5?'delta-fast':deltaMins<-0.5?'delta-slow':'delta-eq';
+    const deltaLabel = i===0?'—':(deltaMins>=0?'+':'')+Math.round(deltaMins)+'m';
+
+    // Ascent rate for leg
+    const legGain=Math.max(0,elevDelta);
+    const ascentRate=legMins>0?Math.round(legGain/(legMins/60)):0;
+
+    // Update each cell by data attribute
+    const set=(sel,val)=>{const el=row.querySelector(sel);if(el)el.textContent=val;};
+    const setHTML=(sel,val)=>{const el=row.querySelector(sel);if(el)el.innerHTML=val;};
+
+    set('[data-f="clock"]',  i===0?clockStr(startMins):clockStr(startMins+elapsed));
+    set('[data-f="elapsed"]',i===0?'—':durStr(elapsed));
+    set('[data-f="leg"]',    i===0?'—':durStr(legMins));
+    set('[data-f="dist"]',   (i===0?'0':legMi.toFixed(1))+' mi');
+    set('[data-f="elev"]',   elev+'m');
+    set('[data-f="mi_tot"]', cm[i].toFixed(1)+' mi');
+
+    const edEl=row.querySelector('[data-f="elev_d"]');
+    if(edEl){
+      if(i===0){edEl.textContent='';edEl.className='si-val elev-badge';}
+      else{edEl.textContent=(elevDelta>=0?'↑':'↓')+Math.abs(Math.round(elevDelta))+'m';edEl.className='si-val elev-badge '+(elevDelta>=0?'elev-up':'elev-down');}
+    }
+    const rateEl=row.querySelector('[data-f="rate"]');
+    if(rateEl){
+      if(i===0||legGain===0){rateEl.textContent='—';}
+      else{rateEl.textContent=ascentRate+'m/h';}
+    }
+    const dEl=row.querySelector('[data-f="delta"]');
+    if(dEl){dEl.textContent=deltaLabel;dEl.className='delta '+deltaClass;}
+
+    const bar=row.querySelector('.elev-fill');
+    if(bar){bar.style.width=pct+'%';bar.style.background=elev>500?'#ff9944':elev>350?'#f0c040':'#5ab4d6';}
+  });
+}
+
+// ── FULL RENDER ────────────────────────────────────────────────────────────
+function render(){
+  const startMins=parseMins(document.getElementById('startTime').value);
+  const tMins=parseTarget();const tH=tMins/60;
+  const cm=cumMiles(), total=cm[cm.length-1], splits=calcSplits(tMins,cm);
+  const avgMpm=tMins/total;
+
+  document.getElementById('hFinish').textContent=clockStr(startMins+tMins);
+  document.getElementById('hDist').textContent=total.toFixed(2)+' mi';
+  document.getElementById('hAscent').textContent=totalAscent()+'m';
+  document.getElementById('wpCount').textContent=`${WP.length} waypoints`;
+  const hot=tH<=7;
+  document.getElementById('paceBand').innerHTML=`
+    <div class="pb-stat"><div class="pb-val" style="color:${hot?'var(--red)':'var(--green)'}">${paceStr(avgMpm)}</div><div class="pb-lbl">min/mile</div></div>
+    <div class="pb-stat"><div class="pb-val" style="color:var(--amber)">${durStr(tMins)}</div><div class="pb-lbl">target</div></div>
+    <div class="pb-stat"><div class="pb-val" style="color:var(--blue)">${Math.round(1585/tH)}m/h</div><div class="pb-lbl">climb rate</div></div>
+    <div class="pb-stat"><div class="pb-val" style="color:var(--purple)">${paceStr(avgMpm)}</div><div class="pb-lbl">min/mi</div></div>`;
+
+  // Rebuild markers
+  leafletMarkers.forEach(m=>map.removeLayer(m));leafletMarkers=[];
+  WP.forEach((wp,i)=>{
+    const elapsed=splits[i],legMins=i===0?0:splits[i]-splits[i-1],legMi=i===0?0:cm[i]-cm[i-1];
+    const elev=elevAt(wp.trackIdx);
+    const m=L.marker([wp.lat,wp.lon],{icon:makeIcon(wp.type,i===activeIdx),draggable:true,autoPan:true});
+
+    m.on('drag',e=>{
+      const prevIdx=i>0?(WP[i-1].trackIdx+1):0;
+      const nextIdx=i<WP.length-1?(WP[i+1].trackIdx-1):TRACK.length-1;
+      const s=snapToPath(e.latlng,prevIdx,nextIdx);
+      e.target.setLatLng([s.lat,s.lng]);
+      WP[i].lat=s.lat;WP[i].lon=s.lng;WP[i].trackIdx=s.trackIdx;
+      updateSidebar(); // live numbers update, no marker rebuild
+    });
+
+    m.on('dragend',()=>render()); // full rebuild on release
+
+    m.on('click',()=>{
+      activeIdx=i;render();
+      const el=document.querySelector(`.split-item[data-idx="${i}"]`);
+      if(el)el.scrollIntoView({behavior:'smooth',block:'nearest'});
+    });
+
+    m.bindPopup(`<div class="mp-title">${wp.name}</div><div class="mp-sub">${wp.sub}</div>
+      <div class="mp-row"><span class="mp-key">Mile</span><span class="mp-val">${cm[i].toFixed(2)}</span></div>
+      <div class="mp-row"><span class="mp-key">Elevation</span><span class="mp-val">${elev}m</span></div>
+      <div class="mp-row"><span class="mp-key">Clock</span><span class="mp-val">${i===0?clockStr(startMins):clockStr(startMins+elapsed)}</span></div>
+      <div class="mp-row"><span class="mp-key">Elapsed</span><span class="mp-val">${i===0?'—':durStr(elapsed)}</span></div>
+      <div class="mp-row"><span class="mp-key">Leg</span><span class="mp-val">${i===0?'—':durStr(legMins)+' · '+legMi.toFixed(1)+'mi'}</span></div>`);
+
+    m.addTo(map);leafletMarkers.push(m);
+  });
+
+  // Build sidebar rows
+  document.getElementById('splitsList').innerHTML=WP.map((wp,i)=>{
+    const elapsed=splits[i],legMins=i===0?0:splits[i]-splits[i-1];
+    const legMi=i===0?0:cm[i]-cm[i-1];
+    const elev=elevAt(wp.trackIdx);
+    const prevElev=i===0?elev:elevAt(WP[i-1].trackIdx);
+    const elevDelta=elev-prevElev;
+    const legGain=Math.max(0,elevDelta);
+    const ascentRate=legMins>0&&legGain>0?Math.round(legGain/(legMins/60)):0;
+    const pct=(cm[i]/total*100).toFixed(1);
+    const expectedMins=cm[i]*avgMpm;
+    const deltaMins=i===0?0:expectedMins-elapsed;
+    const deltaClass=i===0?'delta-eq':deltaMins>0.5?'delta-fast':deltaMins<-0.5?'delta-slow':'delta-eq';
+    const deltaLabel=i===0?'—':(deltaMins>=0?'+':'')+Math.round(deltaMins)+'m';
+    const elevDeltaStr=i===0?'':(elevDelta>=0?'↑':'↓')+Math.abs(Math.round(elevDelta))+'m';
+    const elevDeltaCls=elevDelta>=0?'elev-up':'elev-down';
+    const barCol=elev>500?'#ff9944':elev>350?'#f0c040':'#5ab4d6';
+
+    return`<div class="split-item${i===activeIdx?' active':''}" data-idx="${i}" onclick="activeIdx=${i};render();map.panTo([${wp.lat},${wp.lon}])">
+      <div class="si-top">
+        <div class="si-num">${i===0?'S':i}</div>
+        <div class="si-name-wrap">
+          <div class="si-name-display">${wp.name}</div>
+          <input class="si-name-input" type="text" onclick="event.stopPropagation()">
+        </div>
+        <select class="type-select" onclick="event.stopPropagation()" onchange="changeType(${i},this.value);event.stopPropagation()">
+          <option value="way"${wp.type==='way'?' selected':''}>📍</option>
+          <option value="summit"${wp.type==='summit'?' selected':''}>⛰</option>
+          <option value="start"${wp.type==='start'?' selected':''}>🏁</option>
+        </select>
+        <div class="si-actions">
+          <button class="si-btn" onclick="event.stopPropagation();startEditing(${i})" title="Rename">✏</button>
+          ${WP.length>2?`<button class="si-btn del" onclick="event.stopPropagation();deleteWP(${i})" title="Delete">✕</button>`:''}
+        </div>
+      </div>
+
+      <!-- Row 1: times -->
+      <div class="si-row1">
+        <div class="si-cell"><div class="si-val" style="color:${colour(wp.type)}" data-f="clock">${i===0?clockStr(startMins):clockStr(startMins+elapsed)}</div><div class="si-lbl">Clock</div></div>
+        <div class="si-cell"><div class="si-val" data-f="elapsed">${i===0?'—':durStr(elapsed)}</div><div class="si-lbl">Elapsed</div></div>
+        <div class="si-cell"><div class="si-val" style="color:var(--sub)" data-f="leg">${i===0?'—':durStr(legMins)}</div><div class="si-lbl">Leg time</div></div>
+        <div class="si-cell"><div class="si-val" style="color:var(--muted)" data-f="dist">${i===0?'0':legMi.toFixed(1)} mi</div><div class="si-lbl">Leg dist</div></div>
+      </div>
+
+      <!-- Row 2: elevation + pace delta -->
+      <div class="si-row2">
+        <div class="si-cell"><div class="si-val" style="color:var(--amber)" data-f="elev">${elev}m</div><div class="si-lbl">Alt</div></div>
+        <div class="si-cell"><div class="si-val elev-badge ${i===0?'':elevDeltaCls}" data-f="elev_d">${elevDeltaStr}</div><div class="si-lbl">↕ Leg</div></div>
+        <div class="si-cell"><div class="si-val" style="color:var(--sub)" data-f="rate">${i===0||legGain===0?'—':ascentRate+'m/h'}</div><div class="si-lbl">Climb</div></div>
+        <div class="si-cell"><div class="delta ${deltaClass}" data-f="delta">${deltaLabel}</div><div class="si-lbl">vs pace</div></div>
+      </div>
+
+      <!-- Elevation progress bar -->
+      <div class="elev-bar"><div class="elev-fill" style="width:${pct}%;background:${barCol}"></div></div>
+    </div>`;
+  }).join('');
+
+  // Re-attach input handlers
+  WP.forEach((_,i)=>{
+    const inp=document.querySelector(`.split-item[data-idx="${i}"] .si-name-input`);
+    if(!inp)return;
+    inp.onblur=()=>commitEdit(i);
+    inp.onkeydown=e=>{if(e.key==='Enter')inp.blur();if(e.key==='Escape'){inp.value=WP[i].name;inp.blur();}};
+  });
+
+  // Compare
+  const maxM=660;
+  document.getElementById('compareRows').innerHTML=[
+    {label:'Target', mins:tMins,c:'#7dde6a'},
+    {label:'FiL 😤', mins:480, c:'#b87dde'},
+    {label:'Your PB',mins:600, c:'#5ab4d6'},
+  ].map(r=>`<div class="cf-row">
+    <div class="cf-label">${r.label}</div>
+    <div class="cf-track"><div class="cf-fill" style="width:${Math.min(100,r.mins/maxM*100).toFixed(1)}%;background:${r.c}22;border-right:2px solid ${r.c}"></div></div>
+    <div class="cf-val" style="color:${r.c}">${durStr(r.mins)}</div>
+  </div>`).join('');
+}
+
+
+function setTarget(v,btn){
+  document.getElementById('targetH').value=v;
+  document.querySelectorAll('.qbtn').forEach(b=>b.classList.remove('active'));
+  if(btn)btn.classList.add('active');render();
+}
+document.getElementById('startTime').addEventListener('input',render);
+document.getElementById('targetH').addEventListener('input',()=>{document.querySelectorAll('.qbtn').forEach(b=>b.classList.remove('active'));render();});
+
+render();
+</script>
+</body>
+</html>
